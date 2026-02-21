@@ -132,6 +132,24 @@ Check correction output using the trained model:
 python infer_demo.py
 ```
 
+### Judge mode (one-command federated proof)
+
+```bash
+cd demo
+ROUNDS=1 BACKEND_URL=http://127.0.0.1:8000 ./demo_judge.sh
+```
+
+Optional overrides:
+- `SERVER_HOST` (default `127.0.0.1`)
+- `SERVER_PORT` (auto-picks a free port if omitted)
+
+What it does:
+- runs server + 3 simulated clinics
+- verifies `correction_map_latest.json` was refreshed
+- prints correction map summary
+- checks backend `/api/v1/federated/status`
+- writes `demo/judge_proof_report.txt`
+
 ## 3) Run Flutter App
 
 ```bash
