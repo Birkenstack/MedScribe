@@ -1,0 +1,11 @@
+Clinician: What brings you in today?
+Patient: I have had chess pains for about three days, especially when I walk upstairs.
+Patient: It feels like pressure in the middle of my chest and sometimes shortness of breath.
+Patient: I also feel tired. No fever, no cough.
+Clinician: Any risk factors?
+Patient: I smoke about half a pack per day and my dad had a heart attack at 52.
+Clinician: Current meds?
+Patient: I take metformin for diabetes and lisinopril for blood pressure.
+Clinician: Any allergies?
+Patient: I'm allergic to penicillin. No other allergies.
+Clinician: We will check ECG and trophy levels.
