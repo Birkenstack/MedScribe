@@ -9,14 +9,22 @@ class NoteCodesScreen extends StatefulWidget {
     super.key,
     required this.result,
     required this.soapController,
+    required this.clinicianIdController,
     required this.clinicianReviewed,
+    required this.reviewSubmitting,
+    required this.reviewStatusMessage,
     required this.onClinicianReviewedChanged,
+    required this.onSubmitReview,
   });
 
   final ScribeResult? result;
   final TextEditingController soapController;
+  final TextEditingController clinicianIdController;
   final bool clinicianReviewed;
+  final bool reviewSubmitting;
+  final String reviewStatusMessage;
   final ValueChanged<bool> onClinicianReviewedChanged;
+  final Future<void> Function() onSubmitReview;
 
   @override
   State<NoteCodesScreen> createState() => _NoteCodesScreenState();
@@ -76,6 +84,17 @@ class _NoteCodesScreenState extends State<NoteCodesScreen> {
             color: const Color(0xFFE3F2FD),
             child: Column(
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                  child: TextField(
+                    controller: widget.clinicianIdController,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      labelText: 'Clinician ID',
+                      hintText: 'e.g. dr_smith',
+                    ),
+                  ),
+                ),
                 SwitchListTile(
                   title: const Text('Clinician reviewed and edited this note'),
                   subtitle: const Text('Required before mock sign-off/export.'),
@@ -87,22 +106,25 @@ class _NoteCodesScreenState extends State<NoteCodesScreen> {
                   child: SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
-                      onPressed: widget.clinicianReviewed
-                          ? () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Draft marked ready (mock export). For clinician review only. Not medical advice.',
-                                  ),
-                                ),
-                              );
-                            }
+                      onPressed: widget.clinicianReviewed && !widget.reviewSubmitting
+                          ? () => widget.onSubmitReview()
                           : null,
-                      icon: const Icon(Icons.verified),
+                      icon: widget.reviewSubmitting
+                          ? const SizedBox(
+                              height: 14,
+                              width: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.verified),
                       label: const Text('Finalize for Chart (Mock)'),
                     ),
                   ),
                 ),
+                if (widget.reviewStatusMessage.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: Text(widget.reviewStatusMessage),
+                  ),
               ],
             ),
           ),

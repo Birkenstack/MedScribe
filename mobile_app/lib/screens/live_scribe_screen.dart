@@ -15,6 +15,7 @@ class LiveScribeScreen extends StatelessWidget {
     required this.listening,
     required this.voiceStatus,
     required this.voicePreview,
+    required this.correctionModelLabel,
     required this.onSendChunk,
     required this.onFinalizeStream,
     required this.onProcessFull,
@@ -32,6 +33,7 @@ class LiveScribeScreen extends StatelessWidget {
   final bool listening;
   final String voiceStatus;
   final String voicePreview;
+  final String correctionModelLabel;
   final VoidCallback onSendChunk;
   final VoidCallback onFinalizeStream;
   final VoidCallback onProcessFull;
@@ -62,6 +64,8 @@ class LiveScribeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text('Status: $voiceStatus'),
+                const SizedBox(height: 4),
+                Text('Correction model: $correctionModelLabel'),
                 const SizedBox(height: 8),
                 Row(
                   children: [

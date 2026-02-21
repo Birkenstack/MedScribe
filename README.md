@@ -89,6 +89,21 @@ Returned payload includes:
 2. editable SOAP note draft
 3. ranked ICD-10 suggestions with evidence spans
 4. patient-friendly summary (English + Spanish + Chinese)
+5. correction model provenance (`federated_artifact` or `static_fallback`)
+
+### Federated model status endpoint
+
+```bash
+curl http://127.0.0.1:8000/api/v1/federated/status
+```
+
+### Clinician review audit endpoint (mock)
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/review/submit \
+  -H "Content-Type: application/json" \
+  -d '{"clinician_id":"demo_clinician","encounter_id":"enc-123","reviewed":true,"model_source":"federated_artifact","soap_note":"S: ..."}'
+```
 
 ## 2) Run Federated Learning Demo (Flower)
 
@@ -109,6 +124,7 @@ This launches:
 No raw transcripts are exchanged between clients/server; only model weights are aggregated.
 
 After training, artifacts are saved in `federated/artifacts/`.
+The server now also emits `correction_map_latest.json`, which the backend auto-loads for live correction.
 
 Check correction output using the trained model:
 

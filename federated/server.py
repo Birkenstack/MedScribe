@@ -34,7 +34,7 @@ class SavingFedAvg(fl.server.strategy.FedAvg):
         if aggregated is not None:
             ndarrays: NDArrays = fl.common.parameters_to_ndarrays(aggregated)
             weights = ndarrays[0]
-            save_model_artifact(weights, ARTIFACT_DIR)
+            save_model_artifact(weights, ARTIFACT_DIR, round_number=server_round)
             round_path = ARTIFACT_DIR / f"global_weights_round_{server_round}.npz"
             import numpy as np
             np.savez(round_path, weights=weights)

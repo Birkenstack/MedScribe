@@ -122,15 +122,35 @@ def apply_corrections_to_text(text: str, weights: np.ndarray) -> str:
     return corrected
 
 
-def save_model_artifact(weights: np.ndarray, artifact_dir: Path) -> None:
+def save_model_artifact(
+    weights: np.ndarray,
+    artifact_dir: Path,
+    round_number: int | None = None,
+) -> None:
     artifact_dir.mkdir(parents=True, exist_ok=True)
     np.savez(artifact_dir / "global_weights_latest.npz", weights=weights)
+    correction_map = {
+        source: predict_correction(source, weights)
+        for source in MISHEARD_TERMS
+    }
     metadata = {
         "input_tokens": INPUT_TOKENS,
         "labels": LABELS,
+        "round": round_number,
         "note": "For clinician review only. Not medical advice.",
     }
     (artifact_dir / "vocab.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    (artifact_dir / "correction_map_latest.json").write_text(
+        json.dumps(
+            {
+                "round": round_number,
+                "correction_map": correction_map,
+                "note": "For clinician review only. Not medical advice.",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
 
 
 def load_model_artifact(artifact_dir: Path) -> np.ndarray:

@@ -43,6 +43,8 @@ class _HomeShellState extends State<HomeShell> {
   final TextEditingController _chunkController = TextEditingController();
   final TextEditingController _fullTranscriptController = TextEditingController();
   final TextEditingController _soapController = TextEditingController();
+  final TextEditingController _clinicianIdController =
+      TextEditingController(text: 'demo_clinician');
   final TextEditingController _apiBaseController =
       TextEditingController(text: 'http://127.0.0.1:8000');
   final stt.SpeechToText _speechToText = stt.SpeechToText();
@@ -56,6 +58,7 @@ class _HomeShellState extends State<HomeShell> {
   bool _streamSendInFlight = false;
   bool _voiceFinalizing = false;
   bool _clinicianReviewed = false;
+  bool _reviewSubmitting = false;
 
   String _errorMessage = '';
   String _voiceStatus = 'Voice not initialized';
@@ -64,8 +67,12 @@ class _HomeShellState extends State<HomeShell> {
   String _streamedTranscript = '';
   String _lastRecognizedWords = '';
   String _pendingVoiceChunk = '';
+  String _encounterId = 'enc-${DateTime.now().millisecondsSinceEpoch}';
+  String _statusError = '';
+  String _reviewStatusMessage = '';
 
   ScribeResult? _result;
+  CorrectionModelInfo? _federatedModelInfo;
 
   ApiService get _api => ApiService(baseUrl: _apiBaseController.text.trim());
 
@@ -73,6 +80,7 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _initializeVoice();
+    _refreshFederatedStatus();
   }
 
   @override
@@ -82,6 +90,7 @@ class _HomeShellState extends State<HomeShell> {
     _chunkController.dispose();
     _fullTranscriptController.dispose();
     _soapController.dispose();
+    _clinicianIdController.dispose();
     _apiBaseController.dispose();
     super.dispose();
   }
@@ -135,6 +144,97 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  Future<void> _refreshFederatedStatus() async {
+    try {
+      final status = await _api.getFederatedStatus();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _federatedModelInfo = status.correctionModel;
+        _statusError = '';
+      });
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _statusError = 'Unable to fetch federated status: $e';
+      });
+    }
+  }
+
+  void _registerResult(ScribeResult result, {required String correctedTranscript}) {
+    _result = result;
+    _federatedModelInfo = result.correctionModel;
+    _streamedTranscript = correctedTranscript;
+    _soapController.text = result.soapNoteDraft.asEditableText();
+    _encounterId = 'enc-${DateTime.now().millisecondsSinceEpoch}';
+    _currentIndex = 1;
+    _clinicianReviewed = false;
+    _reviewStatusMessage = '';
+  }
+
+  Future<void> _submitReview() async {
+    final result = _result;
+    if (result == null) {
+      setState(() {
+        _reviewStatusMessage = 'No result available to review yet.';
+      });
+      return;
+    }
+
+    final clinicianId = _clinicianIdController.text.trim();
+    if (clinicianId.isEmpty) {
+      setState(() {
+        _reviewStatusMessage = 'Enter clinician ID before finalizing.';
+      });
+      return;
+    }
+
+    if (!_clinicianReviewed) {
+      setState(() {
+        _reviewStatusMessage = 'Enable clinician review toggle before finalizing.';
+      });
+      return;
+    }
+
+    setState(() {
+      _reviewSubmitting = true;
+      _reviewStatusMessage = '';
+    });
+
+    try {
+      final response = await _api.submitReview(
+        clinicianId: clinicianId,
+        encounterId: _encounterId,
+        reviewed: _clinicianReviewed,
+        modelSource: result.correctionModel.source,
+        soapNote: _soapController.text,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _reviewStatusMessage =
+            'Stored review ${response.reviewId} at ${response.reviewedAt}.';
+      });
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _reviewStatusMessage = 'Review submit failed: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _reviewSubmitting = false;
+        });
+      }
+    }
+  }
+
   Future<void> _startVoiceCapture() async {
     if (_loading || _listening) {
       return;
@@ -163,6 +263,7 @@ class _HomeShellState extends State<HomeShell> {
       _streamedTranscript = '';
       _result = null;
       _clinicianReviewed = false;
+      _reviewStatusMessage = '';
     });
 
     _voiceFlushTimer?.cancel();
@@ -318,10 +419,10 @@ class _HomeShellState extends State<HomeShell> {
         }
 
         if (response.status == 'completed' && response.result != null) {
-          _result = response.result;
-          _streamedTranscript = response.correctedTranscript ?? _streamedTranscript;
-          _soapController.text = response.result!.soapNoteDraft.asEditableText();
-          _currentIndex = 1;
+          _registerResult(
+            response.result!,
+            correctedTranscript: response.correctedTranscript ?? _streamedTranscript,
+          );
           _sessionId = DateTime.now().millisecondsSinceEpoch.toString();
         }
       });
@@ -352,11 +453,7 @@ class _HomeShellState extends State<HomeShell> {
     try {
       final result = await _api.processFullTranscript(transcript);
       setState(() {
-        _result = result;
-        _streamedTranscript = result.correctedTranscript;
-        _soapController.text = result.soapNoteDraft.asEditableText();
-        _currentIndex = 1;
-        _clinicianReviewed = false;
+        _registerResult(result, correctedTranscript: result.correctedTranscript);
       });
     } catch (e) {
       setState(() => _errorMessage = e.toString());
@@ -391,12 +488,11 @@ class _HomeShellState extends State<HomeShell> {
         }
 
         if (response.status == 'completed' && response.result != null) {
-          _result = response.result;
-          _streamedTranscript = response.correctedTranscript ?? _streamedTranscript;
-          _soapController.text = response.result!.soapNoteDraft.asEditableText();
+          _registerResult(
+            response.result!,
+            correctedTranscript: response.correctedTranscript ?? _streamedTranscript,
+          );
           _sessionId = DateTime.now().millisecondsSinceEpoch.toString();
-          _currentIndex = 1;
-          _clinicianReviewed = false;
         }
       });
 
@@ -411,10 +507,12 @@ class _HomeShellState extends State<HomeShell> {
   void _applyApiBase() {
     setState(() {
       _errorMessage = '';
+      _statusError = '';
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Backend URL updated for next request.')),
     );
+    _refreshFederatedStatus();
   }
 
   @override
@@ -431,6 +529,9 @@ class _HomeShellState extends State<HomeShell> {
         listening: _listening,
         voiceStatus: _voiceStatus,
         voicePreview: _voicePreview,
+        correctionModelLabel: _federatedModelInfo == null
+            ? 'unknown'
+            : '${_federatedModelInfo!.source} (n=${_federatedModelInfo!.correctionCount})',
         onSendChunk: () => _sendChunk(finalize: false),
         onFinalizeStream: () => _sendChunk(finalize: true),
         onProcessFull: _processFullTranscript,
@@ -440,17 +541,24 @@ class _HomeShellState extends State<HomeShell> {
       NoteCodesScreen(
         result: _result,
         soapController: _soapController,
+        clinicianIdController: _clinicianIdController,
         clinicianReviewed: _clinicianReviewed,
+        reviewSubmitting: _reviewSubmitting,
+        reviewStatusMessage: _reviewStatusMessage,
         onClinicianReviewedChanged: (value) {
           setState(() {
             _clinicianReviewed = value;
           });
         },
+        onSubmitReview: _submitReview,
       ),
       PatientSummaryScreen(result: _result),
       PrivacyFederatedScreen(
         apiBaseController: _apiBaseController,
         onApplyApiBase: _applyApiBase,
+        modelInfo: _federatedModelInfo,
+        onRefreshStatus: _refreshFederatedStatus,
+        statusError: _statusError,
       ),
     ];
 

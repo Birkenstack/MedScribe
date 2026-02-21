@@ -9,6 +9,7 @@ def test_pipeline_basic_extraction() -> None:
     result = run_scribe_pipeline(transcript)
 
     assert "chest pains" in result.corrected_transcript.lower()
+    assert result.correction_model.correction_count >= 1
     assert result.extracted_facts.age == 54
     assert "chest pain" in result.extracted_facts.symptoms
     assert any(item.code == "R07.9" for item in result.icd10_suggestions)

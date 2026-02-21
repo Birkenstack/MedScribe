@@ -52,9 +52,19 @@ class PatientSummary(BaseModel):
     disclaimer: str = DISCLAIMER_TEXT
 
 
+class CorrectionModelInfo(BaseModel):
+    source: Literal["federated_artifact", "static_fallback"]
+    correction_count: int
+    model_round: Optional[int] = None
+    artifact_path: Optional[str] = None
+    updated_at: Optional[str] = None
+    note: str = DISCLAIMER_TEXT
+
+
 class ScribeResult(BaseModel):
     corrected_transcript: str
     correction_events: List[str] = Field(default_factory=list)
+    correction_model: CorrectionModelInfo
     extracted_facts: ClinicalFacts
     soap_note_draft: SOAPNoteDraft
     icd10_suggestions: List[ICDSuggestion]
@@ -68,4 +78,27 @@ class StreamTranscriptResponse(BaseModel):
     collected_chars: int
     corrected_transcript: Optional[str] = None
     result: Optional[ScribeResult] = None
+    disclaimer: str = DISCLAIMER_TEXT
+
+
+class FederatedStatusResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    correction_model: CorrectionModelInfo
+    disclaimer: str = DISCLAIMER_TEXT
+
+
+class ReviewSubmitRequest(BaseModel):
+    clinician_id: str = Field(..., min_length=1)
+    encounter_id: str = Field(..., min_length=1)
+    reviewed: bool = True
+    model_source: Optional[str] = None
+    soap_note: str = ""
+
+
+class ReviewSubmitResponse(BaseModel):
+    status: Literal["stored"] = "stored"
+    review_id: str
+    reviewed_at: str
+    clinician_id: str
+    encounter_id: str
     disclaimer: str = DISCLAIMER_TEXT

@@ -125,9 +125,39 @@ class PatientSummary {
   }
 }
 
+class CorrectionModelInfo {
+  final String source;
+  final int correctionCount;
+  final int? modelRound;
+  final String? artifactPath;
+  final String? updatedAt;
+  final String note;
+
+  CorrectionModelInfo({
+    required this.source,
+    required this.correctionCount,
+    required this.modelRound,
+    required this.artifactPath,
+    required this.updatedAt,
+    required this.note,
+  });
+
+  factory CorrectionModelInfo.fromJson(Map<String, dynamic> json) {
+    return CorrectionModelInfo(
+      source: json['source'] as String? ?? 'static_fallback',
+      correctionCount: json['correction_count'] as int? ?? 0,
+      modelRound: json['model_round'] as int?,
+      artifactPath: json['artifact_path'] as String?,
+      updatedAt: json['updated_at'] as String?,
+      note: json['note'] as String? ?? '',
+    );
+  }
+}
+
 class ScribeResult {
   final String correctedTranscript;
   final List<String> correctionEvents;
+  final CorrectionModelInfo correctionModel;
   final ClinicalFacts extractedFacts;
   final SoapNoteDraft soapNoteDraft;
   final List<IcdSuggestion> icd10Suggestions;
@@ -137,6 +167,7 @@ class ScribeResult {
   ScribeResult({
     required this.correctedTranscript,
     required this.correctionEvents,
+    required this.correctionModel,
     required this.extractedFacts,
     required this.soapNoteDraft,
     required this.icd10Suggestions,
@@ -148,6 +179,18 @@ class ScribeResult {
     return ScribeResult(
       correctedTranscript: json['corrected_transcript'] as String? ?? '',
       correctionEvents: List<String>.from(json['correction_events'] ?? const []),
+      correctionModel: json['correction_model'] == null
+          ? CorrectionModelInfo(
+              source: 'static_fallback',
+              correctionCount: 0,
+              modelRound: null,
+              artifactPath: null,
+              updatedAt: null,
+              note: '',
+            )
+          : CorrectionModelInfo.fromJson(
+              json['correction_model'] as Map<String, dynamic>,
+            ),
       extractedFacts:
           ClinicalFacts.fromJson(json['extracted_facts'] as Map<String, dynamic>),
       soapNoteDraft:
@@ -188,6 +231,57 @@ class StreamTranscriptResponse {
       result: json['result'] == null
           ? null
           : ScribeResult.fromJson(json['result'] as Map<String, dynamic>),
+      disclaimer: json['disclaimer'] as String? ?? '',
+    );
+  }
+}
+
+class FederatedStatusResponse {
+  final String status;
+  final CorrectionModelInfo correctionModel;
+  final String disclaimer;
+
+  FederatedStatusResponse({
+    required this.status,
+    required this.correctionModel,
+    required this.disclaimer,
+  });
+
+  factory FederatedStatusResponse.fromJson(Map<String, dynamic> json) {
+    return FederatedStatusResponse(
+      status: json['status'] as String? ?? 'ok',
+      correctionModel: CorrectionModelInfo.fromJson(
+        json['correction_model'] as Map<String, dynamic>,
+      ),
+      disclaimer: json['disclaimer'] as String? ?? '',
+    );
+  }
+}
+
+class ReviewSubmitResponse {
+  final String status;
+  final String reviewId;
+  final String reviewedAt;
+  final String clinicianId;
+  final String encounterId;
+  final String disclaimer;
+
+  ReviewSubmitResponse({
+    required this.status,
+    required this.reviewId,
+    required this.reviewedAt,
+    required this.clinicianId,
+    required this.encounterId,
+    required this.disclaimer,
+  });
+
+  factory ReviewSubmitResponse.fromJson(Map<String, dynamic> json) {
+    return ReviewSubmitResponse(
+      status: json['status'] as String? ?? 'stored',
+      reviewId: json['review_id'] as String? ?? '',
+      reviewedAt: json['reviewed_at'] as String? ?? '',
+      clinicianId: json['clinician_id'] as String? ?? '',
+      encounterId: json['encounter_id'] as String? ?? '',
       disclaimer: json['disclaimer'] as String? ?? '',
     );
   }
