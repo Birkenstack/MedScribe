@@ -7,8 +7,8 @@ import {
     TouchableOpacity,
     ActivityIndicator,
     RefreshControl,
+    FlatList,
 } from 'react-native';
-import { FlashList } from '@shopify/flash-list';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
@@ -86,7 +86,6 @@ export default function SessionHistoryScreen() {
         return (
             <TouchableOpacity
                 activeOpacity={0.7}
-                style={styles.sessionItem}
                 onPress={() => {
                     Haptics.selectionAsync();
                     router.push({ pathname: '/note-review', params: { sessionId: item.session_id } });
@@ -138,14 +137,18 @@ export default function SessionHistoryScreen() {
                 </Card>
             </TouchableOpacity>
         );
-    }, [colors]);
+    }, [colors, router]);
+
+    const ItemSeparator = useCallback(() => (
+        <View style={{ height: Spacing.sm }} />
+    ), []);
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
             <Header title="Session History" subtitle={`${sessions.length} sessions`} />
 
             {/* Search Bar */}
-            <View style={[styles.searchContainer, { backgroundColor: colors.surface }]}>
+            <View style={[styles.searchContainer, { backgroundColor: colors.surface, borderBottomColor: colors.divider }]}>
                 <View style={[styles.searchInputRow, { backgroundColor: colors.surfaceElevated }]}>
                     <Ionicons name="search" size={18} color={colors.textTertiary} />
                     <TextInput
@@ -195,18 +198,21 @@ export default function SessionHistoryScreen() {
                 </View>
             </View>
 
-            {/* Session List — FlashList */}
+            {/* Session List — FlatList (reliable vertical scroll + no gesture conflicts) */}
             {loading ? (
                 <View style={styles.loadingContainer}>
                     <ActivityIndicator size="large" color={colors.primary} />
                 </View>
             ) : (
-                <FlashList
+                <FlatList
                     data={sessions}
                     keyExtractor={(item) => item.session_id}
                     renderItem={renderSession}
-                    estimatedItemSize={110}
+                    ItemSeparatorComponent={ItemSeparator}
                     contentContainerStyle={styles.listContent}
+                    showsVerticalScrollIndicator={false}
+                    nestedScrollEnabled={true}
+                    keyboardShouldPersistTaps="handled"
                     refreshControl={
                         <RefreshControl
                             refreshing={refreshing}
@@ -236,7 +242,6 @@ const styles = StyleSheet.create({
         paddingTop: Spacing.sm,
         paddingBottom: Spacing.sm,
         borderBottomWidth: 1,
-        borderBottomColor: '#E9ECEF',
     },
     searchInputRow: {
         flexDirection: 'row',
@@ -261,7 +266,6 @@ const styles = StyleSheet.create({
     filterChipText: { ...Typography.caption, fontWeight: '600' },
     listContent: { paddingHorizontal: Spacing.md, paddingTop: Spacing.sm, paddingBottom: Spacing.xl },
     loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    sessionItem: { marginBottom: Spacing.sm },
     sessionRow: { flexDirection: 'row', justifyContent: 'space-between' },
     sessionLeft: { flex: 1, marginRight: Spacing.sm },
     sessionRight: { alignItems: 'flex-end' },

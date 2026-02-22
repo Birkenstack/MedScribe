@@ -259,11 +259,14 @@ export async function createNote(data: Partial<Note> & { session_id: string }): 
         gemini_model: data.gemini_model || 'gemini-2.5-pro',
         signed_at: data.signed_at || null,
         fhir_json: data.fhir_json || null,
+        full_result_json: data.full_result_json || null,
+        translated_summary: data.translated_summary || null,
+        translated_summary_lang: data.translated_summary_lang || null,
     };
 
     await db.runAsync(
-        `INSERT INTO notes (note_id, session_id, soap_json, icd_codes_json, patient_summary, contradiction_flags, generated_at, gemini_model, signed_at, fhir_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO notes (note_id, session_id, soap_json, icd_codes_json, patient_summary, contradiction_flags, generated_at, gemini_model, signed_at, fhir_json, full_result_json, translated_summary, translated_summary_lang)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
             note.note_id,
             note.session_id,
@@ -275,16 +278,58 @@ export async function createNote(data: Partial<Note> & { session_id: string }): 
             note.gemini_model,
             note.signed_at,
             note.fhir_json,
+            note.full_result_json,
+            note.translated_summary,
+            note.translated_summary_lang,
         ]
     );
 
     return note;
 }
 
+export async function upsertNote(data: Partial<Note> & { session_id: string }): Promise<Note> {
+    const existing = await getNoteForSession(data.session_id);
+    if (existing) {
+        const db = await getDatabase();
+        await db.runAsync(
+            `UPDATE notes SET
+                soap_json = ?, icd_codes_json = ?, patient_summary = ?,
+                contradiction_flags = ?, generated_at = ?, gemini_model = ?,
+                fhir_json = ?, full_result_json = ?
+             WHERE session_id = ?`,
+            [
+                data.soap_json ?? existing.soap_json,
+                data.icd_codes_json ?? existing.icd_codes_json,
+                data.patient_summary ?? existing.patient_summary,
+                data.contradiction_flags ?? existing.contradiction_flags,
+                Date.now(),
+                data.gemini_model ?? existing.gemini_model,
+                data.fhir_json ?? existing.fhir_json,
+                data.full_result_json ?? existing.full_result_json,
+                data.session_id,
+            ]
+        );
+        return (await getNoteForSession(data.session_id))!;
+    }
+    return createNote(data);
+}
+
+export async function updateNoteTranslation(
+    sessionId: string,
+    translatedSummary: string,
+    lang: string,
+): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync(
+        'UPDATE notes SET translated_summary = ?, translated_summary_lang = ? WHERE session_id = ?',
+        [translatedSummary, lang, sessionId]
+    );
+}
+
 export async function getNoteForSession(sessionId: string): Promise<Note | null> {
     const db = await getDatabase();
     const result = await db.getFirstAsync<Note>(
-        'SELECT * FROM notes WHERE session_id = ?',
+        'SELECT * FROM notes WHERE session_id = ? ORDER BY generated_at DESC',
         [sessionId]
     );
     return result || null;

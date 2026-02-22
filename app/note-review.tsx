@@ -2,8 +2,9 @@
  * MedScribe — Note Review Screen
  * Rich clinical note display with SOAP cards, vitals chart,
  * risk gauge, medication table, ICD-10 codes, and patient summary.
+ * Includes on-demand translation of patient summary via Gemini.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
     View,
     Text,
@@ -14,6 +15,8 @@ import {
     Alert,
     Share,
     Dimensions,
+    Modal,
+    FlatList,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -25,10 +28,12 @@ import {
     getSession,
     getNoteForSession,
     getUtterancesForSession,
-    createNote,
+    upsertNote,
+    updateNoteTranslation,
 } from '@/src/modules/db/queries';
 import {
     generateClinicalNote,
+    translateText,
     type ClinicalNoteResult,
     type VitalSign,
     type RiskFactor,
@@ -41,6 +46,31 @@ import {
 import type { Session, Note, SOAPNote, ICDCode } from '@/src/types';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+// ─── Language Options for Translation ────────────────
+
+const TRANSLATE_LANGUAGES = [
+    { code: 'es', label: 'Spanish', flag: '🇲🇽' },
+    { code: 'fr', label: 'French', flag: '🇫🇷' },
+    { code: 'ar', label: 'Arabic', flag: '🇸🇦' },
+    { code: 'ht', label: 'Haitian Creole', flag: '🇭🇹' },
+    { code: 'vi', label: 'Vietnamese', flag: '🇻🇳' },
+    { code: 'zh', label: 'Chinese (Simplified)', flag: '🇨🇳' },
+    { code: 'ko', label: 'Korean', flag: '🇰🇷' },
+    { code: 'ru', label: 'Russian', flag: '🇷🇺' },
+    { code: 'km', label: 'Khmer', flag: '🇰🇭' },
+    { code: 'pt', label: 'Portuguese', flag: '🇧🇷' },
+    { code: 'ja', label: 'Japanese', flag: '🇯🇵' },
+    { code: 'de', label: 'German', flag: '🇩🇪' },
+    { code: 'it', label: 'Italian', flag: '🇮🇹' },
+    { code: 'pl', label: 'Polish', flag: '🇵🇱' },
+    { code: 'hi', label: 'Hindi', flag: '🇮🇳' },
+    { code: 'en', label: 'English (Original)', flag: '🇺🇸' },
+];
+
+function getLangLabel(code: string): string {
+    return TRANSLATE_LANGUAGES.find(l => l.code === code)?.label || code;
+}
 
 // ─── Visual Components ──────────────────────────────
 
@@ -110,7 +140,6 @@ function VitalsCard({ vitals, colors: theme }: { vitals: VitalSign[]; colors: an
                                 />
                             </View>
                         </View>
-                        {/* Visual bar showing where value falls */}
                         <View style={styles.vitalBarContainer}>
                             <View style={[styles.vitalBarTrack, { backgroundColor: theme.divider }]}>
                                 <View
@@ -155,7 +184,6 @@ function RiskAssessment({ risks, colors: theme }: { risks: RiskFactor[]; colors:
                                 <Text style={[styles.riskDetail, { color: theme.textSecondary }]}>{risk.detail}</Text>
                             </View>
                         </View>
-                        {/* Risk gauge bar */}
                         <View style={styles.riskGaugeContainer}>
                             <View style={[styles.riskGaugeTrack, { backgroundColor: theme.divider }]}>
                                 <View
@@ -222,6 +250,68 @@ function MedicationsTable({ medications, colors: theme }: { medications: Medicat
     );
 }
 
+// ─── Language Picker Modal ───────────────────────────
+
+function LanguagePickerModal({
+    visible,
+    onClose,
+    onSelect,
+    currentLang,
+}: {
+    visible: boolean;
+    onClose: () => void;
+    onSelect: (code: string) => void;
+    currentLang: string;
+}) {
+    const colors = useThemeColors();
+    return (
+        <Modal
+            visible={visible}
+            transparent
+            animationType="slide"
+            onRequestClose={onClose}
+        >
+            <View style={langStyles.overlay}>
+                <View style={[langStyles.sheet, { backgroundColor: colors.surface }]}>
+                    <View style={langStyles.handle} />
+                    <View style={langStyles.header}>
+                        <Text style={[langStyles.title, { color: colors.textPrimary }]}>Translate To</Text>
+                        <TouchableOpacity onPress={onClose} style={langStyles.closeBtn}>
+                            <Ionicons name="close" size={22} color={colors.textSecondary} />
+                        </TouchableOpacity>
+                    </View>
+                    <Text style={[langStyles.subtitle, { color: colors.textTertiary }]}>
+                        Select a language to translate the patient summary
+                    </Text>
+                    <FlatList
+                        data={TRANSLATE_LANGUAGES}
+                        keyExtractor={(item) => item.code}
+                        renderItem={({ item }) => (
+                            <TouchableOpacity
+                                style={[
+                                    langStyles.langRow,
+                                    { borderBottomColor: colors.divider },
+                                    item.code === currentLang && { backgroundColor: colors.primary + '10' },
+                                ]}
+                                onPress={() => { onSelect(item.code); onClose(); }}
+                                activeOpacity={0.7}
+                            >
+                                <Text style={langStyles.flag}>{item.flag}</Text>
+                                <Text style={[langStyles.langLabel, { color: colors.textPrimary }]}>{item.label}</Text>
+                                {item.code === currentLang && (
+                                    <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+                                )}
+                            </TouchableOpacity>
+                        )}
+                        showsVerticalScrollIndicator={false}
+                        style={{ maxHeight: 400 }}
+                    />
+                </View>
+            </View>
+        </Modal>
+    );
+}
+
 // ─── Main Screen ────────────────────────────────────
 
 export default function NoteReviewScreen() {
@@ -241,6 +331,13 @@ export default function NoteReviewScreen() {
     const [differentials, setDifferentials] = useState<string[]>([]);
     const [urgency, setUrgency] = useState<string>('routine');
     const [followUp, setFollowUp] = useState<number>(7);
+
+    // Translation state
+    const [translatedSummary, setTranslatedSummary] = useState('');
+    const [translatedSummaryLang, setTranslatedSummaryLang] = useState('');
+    const [isTranslating, setIsTranslating] = useState(false);
+    const [showLangPicker, setShowLangPicker] = useState(false);
+    const [showTranslated, setShowTranslated] = useState(true);
 
     const [loading, setLoading] = useState(true);
     const [generating, setGenerating] = useState(false);
@@ -265,6 +362,25 @@ export default function NoteReviewScreen() {
                     setPatientSummary(existingNote.patient_summary || '');
                     const flags = existingNote.contradiction_flags;
                     setContradictions(flags ? JSON.parse(flags) : []);
+
+                    // Load full clinical result if stored (vitals, risks, medications, etc.)
+                    if (existingNote.full_result_json) {
+                        const fullResult: ClinicalNoteResult = JSON.parse(existingNote.full_result_json);
+                        setVitals(fullResult.vitals || []);
+                        setRisks(fullResult.risk_factors || []);
+                        setMedications(fullResult.medications || []);
+                        setKeyFindings(fullResult.key_findings || []);
+                        setDifferentials(fullResult.differential_diagnoses || []);
+                        setUrgency(fullResult.urgency_level || 'routine');
+                        setFollowUp(fullResult.follow_up_days || 7);
+                    }
+
+                    // Load saved translation if exists
+                    if (existingNote.translated_summary) {
+                        setTranslatedSummary(existingNote.translated_summary);
+                        setTranslatedSummaryLang(existingNote.translated_summary_lang || '');
+                        setShowTranslated(true);
+                    }
                 } catch (e) {
                     console.error('Parse error:', e);
                 }
@@ -297,14 +413,15 @@ export default function NoteReviewScreen() {
                 session.patient_lang
             );
 
-            // Save to DB
-            await createNote({
+            // Upsert to DB (update if exists, create if not) — include full result JSON
+            await upsertNote({
                 session_id: sessionId,
                 soap_json: JSON.stringify(result.soap),
                 icd_codes_json: JSON.stringify(result.icd_codes),
                 patient_summary: result.patient_summary,
                 contradiction_flags: JSON.stringify(result.contradiction_flags),
                 gemini_model: 'gemini-2.5-pro',
+                full_result_json: JSON.stringify(result),
             });
 
             // Update state
@@ -320,6 +437,10 @@ export default function NoteReviewScreen() {
             setUrgency(result.urgency_level);
             setFollowUp(result.follow_up_days);
 
+            // Reset any previous translation when note is regenerated
+            setTranslatedSummary('');
+            setTranslatedSummaryLang('');
+
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         } catch (err: any) {
             Alert.alert('Generation Failed', err.message || 'Failed to generate clinical notes.');
@@ -328,6 +449,46 @@ export default function NoteReviewScreen() {
             setGenerating(false);
         }
     }
+
+    // ─── Translation ─────────────────────────────────
+    const handleTranslateSelect = useCallback(async (targetLang: string) => {
+        if (!patientSummary || !sessionId) return;
+
+        // If user picks English (original), just clear the translation
+        if (targetLang === 'en') {
+            setTranslatedSummary('');
+            setTranslatedSummaryLang('');
+            setShowTranslated(false);
+            await updateNoteTranslation(sessionId, '', '');
+            return;
+        }
+
+        // If same lang already translated, just toggle display
+        if (targetLang === translatedSummaryLang && translatedSummary) {
+            setShowTranslated(true);
+            return;
+        }
+
+        try {
+            setIsTranslating(true);
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+            const translated = await translateText(patientSummary, 'en', targetLang);
+            setTranslatedSummary(translated);
+            setTranslatedSummaryLang(targetLang);
+            setShowTranslated(true);
+
+            // Save translation to DB
+            await updateNoteTranslation(sessionId, translated, targetLang);
+
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        } catch (err: any) {
+            Alert.alert('Translation Failed', err.message || 'Could not translate the patient summary. Check your connection and try again.');
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        } finally {
+            setIsTranslating(false);
+        }
+    }, [patientSummary, sessionId, translatedSummaryLang, translatedSummary]);
 
     async function handleShare() {
         if (!soap || !session) return;
@@ -371,6 +532,8 @@ export default function NoteReviewScreen() {
     }
 
     const URGENCY_COLORS: Record<string, string> = { routine: Colors.statusGreen, urgent: Colors.statusAmber, emergent: Colors.statusRed };
+
+    const displayedSummaryText = showTranslated && translatedSummary ? translatedSummary : patientSummary;
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -543,16 +706,72 @@ export default function NoteReviewScreen() {
                     </>
                 )}
 
-                {/* Patient Summary */}
+                {/* Patient Summary + Translation */}
                 {patientSummary ? (
                     <>
                         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Patient Summary</Text>
                         <Card accentColor={colors.secondary} style={styles.summaryCard}>
+                            {/* Header row */}
                             <View style={styles.summaryHeader}>
                                 <Ionicons name="person-circle-outline" size={22} color={colors.secondary} />
                                 <Text style={[styles.summaryLabel, { color: colors.secondary }]}>Patient-Facing Instructions</Text>
+                                {translatedSummary ? (
+                                    <View style={[styles.translatedBadge, { backgroundColor: colors.secondary + '15' }]}>
+                                        <Ionicons name="language" size={12} color={colors.secondary} />
+                                        <Text style={[styles.translatedBadgeText, { color: colors.secondary }]}>
+                                            {getLangLabel(translatedSummaryLang)}
+                                        </Text>
+                                    </View>
+                                ) : null}
                             </View>
-                            <Text style={[styles.summaryText, { color: colors.textPrimary }]}>{patientSummary}</Text>
+
+                            {/* Summary text (translated or original) */}
+                            <Text style={[styles.summaryText, { color: colors.textPrimary }]}>
+                                {displayedSummaryText}
+                            </Text>
+
+                            {/* Toggle between original/translated */}
+                            {translatedSummary ? (
+                                <TouchableOpacity
+                                    style={[styles.toggleOriginalBtn, { borderColor: colors.divider }]}
+                                    onPress={() => setShowTranslated(v => !v)}
+                                >
+                                    <Ionicons name={showTranslated ? 'eye-off-outline' : 'eye-outline'} size={14} color={colors.textTertiary} />
+                                    <Text style={[styles.toggleOriginalText, { color: colors.textTertiary }]}>
+                                        {showTranslated ? 'Show original English' : `Show ${getLangLabel(translatedSummaryLang)}`}
+                                    </Text>
+                                </TouchableOpacity>
+                            ) : null}
+
+                            {/* Translate button */}
+                            <TouchableOpacity
+                                style={[
+                                    styles.translateButton,
+                                    {
+                                        backgroundColor: isTranslating ? colors.divider : colors.secondary + '12',
+                                        borderColor: colors.secondary,
+                                    },
+                                ]}
+                                onPress={() => setShowLangPicker(true)}
+                                disabled={isTranslating}
+                                activeOpacity={0.75}
+                            >
+                                {isTranslating ? (
+                                    <ActivityIndicator size="small" color={colors.secondary} />
+                                ) : (
+                                    <Ionicons name="language" size={16} color={colors.secondary} />
+                                )}
+                                <Text style={[styles.translateButtonText, { color: colors.secondary }]}>
+                                    {isTranslating
+                                        ? 'Translating...'
+                                        : translatedSummary
+                                            ? `Retranslate (${getLangLabel(translatedSummaryLang)})`
+                                            : 'Translate Summary'}
+                                </Text>
+                                {!isTranslating && (
+                                    <Ionicons name="chevron-forward" size={14} color={colors.secondary} />
+                                )}
+                            </TouchableOpacity>
                         </Card>
                     </>
                 ) : null}
@@ -608,9 +827,19 @@ export default function NoteReviewScreen() {
 
                 <View style={{ height: 48 }} />
             </ScrollView>
+
+            {/* Language Picker Modal */}
+            <LanguagePickerModal
+                visible={showLangPicker}
+                onClose={() => setShowLangPicker(false)}
+                onSelect={handleTranslateSelect}
+                currentLang={translatedSummaryLang || 'en'}
+            />
         </View>
     );
 }
+
+// ─── Styles ─────────────────────────────────────────
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
@@ -705,8 +934,38 @@ const styles = StyleSheet.create({
     // Summary
     summaryCard: { marginBottom: 0 },
     summaryHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
-    summaryLabel: { ...Typography.badge, fontWeight: '700' },
-    summaryText: { ...Typography.body, lineHeight: 26, fontStyle: 'italic' },
+    summaryLabel: { ...Typography.badge, fontWeight: '700', flex: 1 },
+    summaryText: { ...Typography.body, lineHeight: 26 },
+    translatedBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: Radius.pill,
+    },
+    translatedBadgeText: { fontSize: 10, fontWeight: '700' },
+    toggleOriginalBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: Spacing.sm,
+        paddingTop: Spacing.sm,
+        borderTopWidth: 1,
+    },
+    toggleOriginalText: { ...Typography.caption },
+    translateButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        marginTop: Spacing.md,
+        paddingVertical: Spacing.sm + 2,
+        paddingHorizontal: Spacing.md,
+        borderRadius: Radius.md,
+        borderWidth: 1.5,
+    },
+    translateButtonText: { ...Typography.body, fontWeight: '600', fontSize: 14 },
     // Contradictions
     contradictionCard: { marginBottom: 0 },
     contradictionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, paddingVertical: Spacing.xs },
@@ -719,4 +978,48 @@ const styles = StyleSheet.create({
     regenButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, paddingVertical: Spacing.md, borderRadius: Radius.md, borderWidth: 2 },
     regenText: { fontWeight: '700', fontSize: 15 },
     divider: { height: 1, marginVertical: Spacing.sm },
+});
+
+// ─── Language Picker Styles ──────────────────────────
+
+const langStyles = StyleSheet.create({
+    overlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.5)',
+        justifyContent: 'flex-end',
+    },
+    sheet: {
+        borderTopLeftRadius: 20,
+        borderTopRightRadius: 20,
+        paddingHorizontal: Spacing.md,
+        paddingTop: Spacing.sm,
+        paddingBottom: 40,
+        maxHeight: '80%',
+    },
+    handle: {
+        width: 40,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: '#D1D5DB',
+        alignSelf: 'center',
+        marginBottom: Spacing.md,
+    },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: Spacing.xs,
+    },
+    title: { ...Typography.h2, flex: 1 },
+    closeBtn: { padding: 4 },
+    subtitle: { ...Typography.caption, marginBottom: Spacing.md },
+    langRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 14,
+        paddingHorizontal: 4,
+        borderBottomWidth: 1,
+        gap: Spacing.sm,
+    },
+    flag: { fontSize: 22, width: 32 },
+    langLabel: { ...Typography.body, flex: 1 },
 });

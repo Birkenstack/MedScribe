@@ -68,16 +68,19 @@ async function initializeSchema(database: SQLite.SQLiteDatabase): Promise<void> 
     );
 
     CREATE TABLE IF NOT EXISTS notes (
-      note_id             TEXT PRIMARY KEY,
-      session_id          TEXT NOT NULL,
-      soap_json           TEXT,
-      icd_codes_json      TEXT,
-      patient_summary     TEXT,
-      contradiction_flags TEXT,
-      generated_at        INTEGER,
-      gemini_model        TEXT,
-      signed_at           INTEGER,
-      fhir_json           TEXT,
+      note_id               TEXT PRIMARY KEY,
+      session_id            TEXT NOT NULL,
+      soap_json             TEXT,
+      icd_codes_json        TEXT,
+      patient_summary       TEXT,
+      contradiction_flags   TEXT,
+      generated_at          INTEGER,
+      gemini_model          TEXT,
+      signed_at             INTEGER,
+      fhir_json             TEXT,
+      full_result_json      TEXT,
+      translated_summary    TEXT,
+      translated_summary_lang TEXT,
       FOREIGN KEY (session_id) REFERENCES sessions(session_id)
     );
 
@@ -110,6 +113,16 @@ async function initializeSchema(database: SQLite.SQLiteDatabase): Promise<void> 
     CREATE INDEX IF NOT EXISTS idx_fl_log_session ON fl_log(session_id);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
   `);
+
+  // Migrate existing databases to add new columns (safe — errors ignored if already exist)
+  const migrations = [
+    `ALTER TABLE notes ADD COLUMN full_result_json TEXT`,
+    `ALTER TABLE notes ADD COLUMN translated_summary TEXT`,
+    `ALTER TABLE notes ADD COLUMN translated_summary_lang TEXT`,
+  ];
+  for (const sql of migrations) {
+    try { await database.runAsync(sql); } catch { /* column already exists */ }
+  }
 }
 
 /**

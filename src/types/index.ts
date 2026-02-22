@@ -72,6 +72,9 @@ export interface Note {
     gemini_model: string;
     signed_at: number | null;
     fhir_json: string | null;
+    full_result_json: string | null;
+    translated_summary: string | null;
+    translated_summary_lang: string | null;
 }
 
 export interface FLLog {

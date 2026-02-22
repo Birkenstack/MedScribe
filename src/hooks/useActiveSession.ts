@@ -18,9 +18,10 @@ import {
     createSession,
     createUtterance,
     updateSessionStatus,
-    createNote,
+    upsertNote,
     logAuditEvent,
 } from '@/src/modules/db/queries';
+import { getSettings } from '@/src/stores/settingsStore';
 import {
     transcribeAudio,
     generateClinicalNote,
@@ -260,12 +261,16 @@ export function useActiveSession(options: UseActiveSessionOptions = {}) {
                 return;
             }
 
+            // Check ambient mode setting
+            const appSettings = await getSettings();
+            const useAmbient = appSettings.ambientMode;
+
             // Start speech recognition with audio persisting
             speechActiveRef.current = true;
             ExpoSpeechRecognitionModule.start({
                 lang: mapLangCode(opts.patientLang || 'en'),
                 interimResults: true,
-                continuous: true,
+                continuous: true,  // Always continuous for reliable capture
                 recordingOptions: { persist: true },
             });
 
@@ -542,13 +547,14 @@ export function useActiveSession(options: UseActiveSessionOptions = {}) {
             setClinicalNote(note);
             setProcessingProgress(80);
 
-            // Save note to DB
-            await createNote({
+            // Save note to DB (upsert to avoid duplicates, store full result)
+            await upsertNote({
                 session_id: currentSession.session_id,
                 soap_json: JSON.stringify(note.soap),
                 icd_codes_json: JSON.stringify(note.icd_codes),
                 patient_summary: note.patient_summary,
                 contradiction_flags: JSON.stringify(note.contradiction_flags),
+                full_result_json: JSON.stringify(note),
             });
 
             await updateSessionStatus(currentSession.session_id, 'complete');
