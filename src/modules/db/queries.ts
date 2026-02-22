@@ -256,7 +256,7 @@ export async function createNote(data: Partial<Note> & { session_id: string }): 
         patient_summary: data.patient_summary || '',
         contradiction_flags: data.contradiction_flags || '[]',
         generated_at: data.generated_at || Date.now(),
-        gemini_model: data.gemini_model || 'gemini-2.5-flash',
+        gemini_model: data.gemini_model || 'gemini-2.5-pro',
         signed_at: data.signed_at || null,
         fhir_json: data.fhir_json || null,
     };
@@ -377,6 +377,14 @@ export async function seedDemoData(): Promise<void> {
     // Check if data already exists
     const count = await getSessionCount();
     if (count > 0) return;
+
+    // Check if user manually cleared sessions — don't re-seed if they did
+    try {
+        const clearLog = await db.getFirstAsync<{ count: number }>(
+            `SELECT COUNT(*) as count FROM audit_logs WHERE event_type = 'data_deleted'`
+        );
+        if (clearLog && clearLog.count > 0) return; // User cleared — respect their choice
+    } catch { /* audit_log might not exist yet */ }
 
     const now = Date.now();
     const hour = 3600000;

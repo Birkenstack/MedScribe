@@ -6,6 +6,7 @@ import {
     TextInput,
     TouchableOpacity,
     ActivityIndicator,
+    RefreshControl,
 } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { Ionicons } from '@expo/vector-icons';
@@ -50,6 +51,7 @@ export default function SessionHistoryScreen() {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedSpecialty, setSelectedSpecialty] = useState('All');
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
 
     const loadSessions = useCallback(async () => {
         try {
@@ -71,6 +73,13 @@ export default function SessionHistoryScreen() {
     useEffect(() => {
         if (isReady) loadSessions();
     }, [isReady, refreshKey, loadSessions]);
+
+    const onRefresh = useCallback(async () => {
+        setRefreshing(true);
+        Haptics.selectionAsync();
+        await loadSessions();
+        setRefreshing(false);
+    }, [loadSessions]);
 
     const renderSession = useCallback(({ item }: { item: SessionWithNote }) => {
         const primaryIcd = item.icd_codes?.find((c) => c.is_primary);
@@ -101,7 +110,16 @@ export default function SessionHistoryScreen() {
                                 <Text style={[styles.sessionMetaText, { color: colors.textTertiary }]}>
                                     {formatDuration(item.duration_ms)}
                                 </Text>
+                                <Text style={[styles.sessionMetaText, { color: '#2563EB', fontWeight: '600' }]}>
+                                    Gemini 2.5 Pro
+                                </Text>
                             </View>
+                            {item.fl_contributed > 0 && (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
+                                    <Ionicons name="shield-checkmark-outline" size={10} color={Colors.statusGreen} />
+                                    <Text style={{ fontSize: 9, color: Colors.statusGreen, fontWeight: '600' }}>FL Contributed</Text>
+                                </View>
+                            )}
                         </View>
                         <View style={styles.sessionRight}>
                             <Badge
@@ -189,6 +207,14 @@ export default function SessionHistoryScreen() {
                     renderItem={renderSession}
                     estimatedItemSize={110}
                     contentContainerStyle={styles.listContent}
+                    refreshControl={
+                        <RefreshControl
+                            refreshing={refreshing}
+                            onRefresh={onRefresh}
+                            colors={[colors.primary]}
+                            tintColor={colors.primary}
+                        />
+                    }
                     ListEmptyComponent={
                         <View style={styles.emptyContainer}>
                             <Ionicons name="search" size={48} color={colors.textTertiary} />

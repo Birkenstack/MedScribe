@@ -2,12 +2,12 @@
  * MedScribe — Gemini AI Service
  * Generates highly detailed clinical SOAP notes, ICD-10 codes,
  * patient summaries, vitals summary, and risk assessment
- * using the Gemini 2.5 Flash API.
+ * using the Gemini 2.5 Pro API.
  */
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODEL = 'gemini-2.5-pro';
 const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-const API_KEY = 'AIzaSyDrEsU-iZ9Fjy8UqnLojWb_V6wPrYdjfFs';
+const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY ?? '';
 
 interface GeminiResponse {
     candidates?: Array<{
@@ -263,7 +263,9 @@ function getLanguageName(code: string): string {
 
 export interface TranscriptSegment {
     speaker: 'DR' | 'PT';
-    text: string;
+    text: string;               // Original language text
+    translatedText: string | null; // English translation (null if already English)
+    sourceLang: string;          // Language code of the original text
     confidence: number;
     entities: Array<{ text: string; type: string }>;
     startMs: number;
@@ -271,9 +273,9 @@ export interface TranscriptSegment {
 }
 
 /**
- * Transcribes audio using Gemini 2.5 Flash multimodal.
+ * Transcribes audio using Gemini 2.5 Pro multimodal.
  * Sends base64-encoded audio and gets back speaker-attributed,
- * entity-tagged transcript segments.
+ * entity-tagged transcript segments with translations.
  */
 export async function transcribeAudio(
     base64Audio: string,
@@ -281,22 +283,33 @@ export async function transcribeAudio(
     patientLang: string = 'en',
     specialty: string = 'general',
 ): Promise<TranscriptSegment[]> {
+    const needsTranslation = patientLang !== 'en';
+    const langName = getLanguageName(patientLang);
+
     const prompt = `You are a medical speech-to-text engine specialized in ${specialty}.
 Transcribe this audio recording of a clinical encounter.
 
 RULES:
-- Identify each speaker as DR (clinician) or PT (patient) based on context (questioning = DR, reporting symptoms = PT)
+- Identify each speaker as DR (clinician) or PT (patient) based on context
+  (asking questions/instructions = DR, reporting symptoms/answering = PT)
+- Transcribe exactly what is said in the ORIGINAL language spoken
+- The doctor likely speaks English
+- The patient speaks ${langName}
+${needsTranslation ? `- For non-English speech, provide an English translation in "translatedText"
+- For English speech, set "translatedText" to null` : '- All speech is in English, set "translatedText" to null'}
+- Set "sourceLang" to the language code of the original text (e.g. "en", "${patientLang}")
 - Extract medical entities: medications, conditions, symptoms, vitals, procedures, durations
 - Estimate confidence (0.0 to 1.0) for each segment based on audio clarity
 - Estimate start and end timestamps in milliseconds
-- The patient speaks ${getLanguageName(patientLang)}
-- Transcribe exactly what is said — do NOT paraphrase or add information
+- Do NOT paraphrase — transcribe exactly what is said
 
 Return a JSON array:
 [
   {
     "speaker": "DR" or "PT",
-    "text": "exact transcription",
+    "text": "original language transcription",
+    "translatedText": "English translation" or null,
+    "sourceLang": "en" or "${patientLang}",
     "confidence": 0.0-1.0,
     "entities": [{"text": "entity text", "type": "medication|condition|symptom|vital|procedure|duration"}],
     "startMs": 0,
@@ -324,7 +337,7 @@ If the audio is unclear or empty, return an empty array [].`;
             generationConfig: {
                 temperature: 0.1,
                 topP: 0.8,
-                maxOutputTokens: 4096,
+                maxOutputTokens: 8192,
                 responseMimeType: 'application/json',
             },
             safetySettings: [
@@ -350,6 +363,8 @@ If the audio is unclear or empty, return an empty array [].`;
         return segments.map((s) => ({
             speaker: s.speaker === 'PT' ? 'PT' : 'DR',
             text: s.text || '',
+            translatedText: s.translatedText || null,
+            sourceLang: s.sourceLang || 'en',
             confidence: typeof s.confidence === 'number' ? s.confidence : 0.8,
             entities: Array.isArray(s.entities) ? s.entities : [],
             startMs: s.startMs || 0,
@@ -360,6 +375,8 @@ If the audio is unclear or empty, return an empty array [].`;
         return [{
             speaker: 'DR',
             text: text,
+            translatedText: null,
+            sourceLang: 'en',
             confidence: 0.7,
             entities: [],
             startMs: 0,
@@ -371,7 +388,7 @@ If the audio is unclear or empty, return an empty array [].`;
 // ─── Translation (Gemini-powered) ───────────────────
 
 /**
- * Translates text using Gemini 2.5 Flash.
+ * Translates text using Gemini 2.5 Pro.
  * Preserves medical terminology and context.
  */
 export async function translateText(

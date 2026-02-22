@@ -66,7 +66,7 @@ function SettingRow({ icon, iconColor, label, description, rightElement, onPress
 
 export default function SettingsScreen() {
     const colors = useThemeColors();
-    const { refreshKey } = useDatabase();
+    const { refreshKey, refresh } = useDatabase();
 
     // Real persisted settings
     const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -136,6 +136,7 @@ export default function SettingsScreen() {
                 text: '30 days', onPress: async () => {
                     await updateSetting('retentionDays', 30);
                     const deleted = await deleteSessionsOlderThan(30);
+                    refresh(); // Sync dashboard
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                     if (deleted > 0) Alert.alert('Cleanup', `Deleted ${deleted} sessions older than 30 days.`);
                 }
@@ -144,6 +145,7 @@ export default function SettingsScreen() {
                 text: '90 days', onPress: async () => {
                     await updateSetting('retentionDays', 90);
                     const deleted = await deleteSessionsOlderThan(90);
+                    refresh(); // Sync dashboard
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                     if (deleted > 0) Alert.alert('Cleanup', `Deleted ${deleted} sessions older than 90 days.`);
                 }
@@ -152,6 +154,7 @@ export default function SettingsScreen() {
                 text: '180 days', onPress: async () => {
                     await updateSetting('retentionDays', 180);
                     const deleted = await deleteSessionsOlderThan(180);
+                    refresh(); // Sync dashboard
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                     if (deleted > 0) Alert.alert('Cleanup', `Deleted ${deleted} sessions older than 180 days.`);
                 }
@@ -189,6 +192,7 @@ export default function SettingsScreen() {
                     text: 'Delete All', style: 'destructive', onPress: async () => {
                         try {
                             const count = await deleteAllSessions();
+                            refresh(); // Sync dashboard immediately
                             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
                             Alert.alert('Cleared', `Deleted ${count} sessions and all associated data.`);
                         } catch (err) {
@@ -243,21 +247,28 @@ export default function SettingsScreen() {
                     <SettingRow
                         icon="mic"
                         label="Speech Engine"
-                        description="Gemini 2.5 Flash Multimodal ASR"
+                        description="Gemini 2.5 Pro Multimodal ASR"
+                    />
+                    <View style={[styles.divider, { backgroundColor: colors.divider }]} />
+                    <SettingRow
+                        icon="ear"
+                        iconColor="#7C3AED"
+                        label="On-Device Model"
+                        description="Whisper Small — 466MB GGML"
                     />
                     <View style={[styles.divider, { backgroundColor: colors.divider }]} />
                     <SettingRow
                         icon="language"
                         iconColor={colors.secondary}
                         label="Translation Engine"
-                        description="Gemini 2.5 Flash — 100+ languages"
+                        description="Gemini 2.5 Pro — 100+ languages"
                     />
                     <View style={[styles.divider, { backgroundColor: colors.divider }]} />
                     <SettingRow
                         icon="download"
                         iconColor={Colors.statusGreen}
                         label="Storage Used"
-                        description="All models hosted — no local storage needed"
+                        description="Whisper Small: ~466MB on-device"
                     />
                 </Card>
 
@@ -270,7 +281,7 @@ export default function SettingsScreen() {
                         icon="sparkles"
                         iconColor="#6C63FF"
                         label="AI Engine"
-                        description="Gemini 2.5 Flash — Connected ✓"
+                        description="Gemini 2.5 Pro — Connected ✓"
                     />
                     <View style={[styles.divider, { backgroundColor: colors.divider }]} />
                     <SettingRow

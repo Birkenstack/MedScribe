@@ -304,7 +304,7 @@ export default function NoteReviewScreen() {
                 icd_codes_json: JSON.stringify(result.icd_codes),
                 patient_summary: result.patient_summary,
                 contradiction_flags: JSON.stringify(result.contradiction_flags),
-                gemini_model: 'gemini-2.5-flash',
+                gemini_model: 'gemini-2.5-pro',
             });
 
             // Update state
@@ -463,7 +463,7 @@ export default function NoteReviewScreen() {
                                 Generate AI Clinical Notes
                             </Text>
                             <Text style={[styles.emptySubtitle, { color: colors.textTertiary }]}>
-                                Gemini 2.5 Flash will analyze the transcript and generate detailed SOAP notes, ICD-10 codes, vitals summary, risk assessment, and patient instructions.
+                                Gemini 2.5 Pro will analyze the transcript and generate detailed SOAP notes, ICD-10 codes, vitals summary, risk assessment, and patient instructions.
                             </Text>
                             <TouchableOpacity
                                 style={[styles.generateButton, { backgroundColor: colors.primary }]}

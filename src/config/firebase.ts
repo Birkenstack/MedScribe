@@ -30,15 +30,15 @@ import {
 } from 'firebase/firestore';
 
 // ─── Firebase Config ────────────────────────────────
-// Replace with your own Firebase project config
+// Values are loaded from environment variables. Copy .env.example → .env and fill in your project config.
 const firebaseConfig = {
-    apiKey: "AIzaSyC2NvsFB9d1rCISluwjlqWXaeiywOoBemw",
-    authDomain: "hamza2-51ce6.firebaseapp.com",
-    projectId: "hamza2-51ce6",
-    storageBucket: "hamza2-51ce6.firebasestorage.app",
-    messagingSenderId: "983002005193",
-    appId: "1:983002005193:web:b6f89b9818af1443ef1718",
-    measurementId: "G-GKCTT9XHW2",
+    apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY ?? '',
+    authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN ?? '',
+    projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ?? '',
+    storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET ?? '',
+    messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ?? '',
+    appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID ?? '',
+    measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID ?? '',
 };
 
 // Initialize Firebase (only once)
@@ -50,6 +50,7 @@ export const flRoundsCollection = collection(db, 'fl_rounds');
 export const flSignalsCollection = collection(db, 'fl_signals');
 export const flAdaptersCollection = collection(db, 'fl_adapters');
 export const flDevicesCollection = collection(db, 'fl_devices');
+export const flApprovedDataCollection = collection(db, 'fl_approved_data');
 
 export {
     db,

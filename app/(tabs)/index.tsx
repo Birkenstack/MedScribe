@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Share,
   Alert,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -73,6 +74,7 @@ export default function DashboardScreen() {
   const [adapterVersion, setAdapterVersion] = useState('v0.0');
   const [adapterParams, setAdapterParams] = useState(294912);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -104,6 +106,13 @@ export default function DashboardScreen() {
     if (isReady) loadData();
   }, [isReady, refreshKey, loadData]);
 
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await loadData();
+    setRefreshing(false);
+  }, [loadData]);
+
   if (!isReady || loading) {
     return (
       <View style={[styles.container, styles.loadingContainer, { backgroundColor: colors.background }]}>
@@ -128,6 +137,14 @@ export default function DashboardScreen() {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
+          />
+        }
       >
         {/* Stats Overview */}
         <View style={styles.statsRow}>
@@ -287,24 +304,24 @@ export default function DashboardScreen() {
           <Card style={styles.modelCard}>
             <View style={styles.modelRow}>
               <View style={styles.modelInfo}>
+                <Text style={[styles.modelName, { color: colors.textPrimary }]}>Gemini 2.5 Pro</Text>
+                <Text style={[styles.modelSize, { color: colors.textTertiary }]}>Cloud · Primary Engine</Text>
+              </View>
+              <Badge label="ACTIVE" variant="success" />
+            </View>
+            <View style={[styles.modelDivider, { backgroundColor: colors.divider }]} />
+            <View style={styles.modelRow}>
+              <View style={styles.modelInfo}>
                 <Text style={[styles.modelName, { color: colors.textPrimary }]}>Whisper Small</Text>
-                <Text style={[styles.modelSize, { color: colors.textTertiary }]}>465 MB</Text>
+                <Text style={[styles.modelSize, { color: colors.textTertiary }]}>On-device · 466MB</Text>
               </View>
               <Badge label="READY" variant="success" />
             </View>
             <View style={[styles.modelDivider, { backgroundColor: colors.divider }]} />
             <View style={styles.modelRow}>
               <View style={styles.modelInfo}>
-                <Text style={[styles.modelName, { color: colors.textPrimary }]}>Gemini Translation</Text>
-                <Text style={[styles.modelSize, { color: colors.textTertiary }]}>100+ languages</Text>
-              </View>
-              <Badge label="READY" variant="success" />
-            </View>
-            <View style={[styles.modelDivider, { backgroundColor: colors.divider }]} />
-            <View style={styles.modelRow}>
-              <View style={styles.modelInfo}>
-                <Text style={[styles.modelName, { color: colors.textPrimary }]}>FL Adapter {adapterVersion}</Text>
-                <Text style={[styles.modelSize, { color: colors.textTertiary }]}>{(adapterParams / 1000).toFixed(0)} KB</Text>
+                <Text style={[styles.modelName, { color: colors.textPrimary }]}>FL Pipeline</Text>
+                <Text style={[styles.modelSize, { color: colors.textTertiary }]}>Firebase · Approved data</Text>
               </View>
               <Badge label="SYNCED" variant="info" />
             </View>
