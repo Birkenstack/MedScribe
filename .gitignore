@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# Flutter/Dart
+.dart_tool/
+.packages
+.pub/
+build/
+
+# Federated artifacts
+federated/artifacts/*.npz
+federated/artifacts/*.json
+demo/.judge_logs/
+
+# OS
+.DS_Store
+
+# Downloads / large binaries
+*.zip
